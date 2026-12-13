@@ -1,0 +1,227 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  SALES
+  ACCOUNTING
+  PROCUREMENT
+  PRODUCTION
+}
+
+enum CustomerType {
+  PERSON
+  COMPANY
+}
+
+enum SalesStatus {
+  TAKIP_EDILI
+  ILERI_TARIHLI
+  OLUMLU
+  OLUMSUZ
+}
+
+enum LeadSource {
+  PHONE
+  WHATSAPP
+  WEBSITE
+  SOCIAL_MEDIA
+  REFERRAL
+  IN_PERSON
+}
+
+enum ActionStatus {
+  OPEN
+  COMPLETED
+  CANCELLED
+}
+
+enum ActionResult {
+  RETRY
+  POSITIVE
+  NEGATIVE
+}
+
+enum Channel {
+  INBOUND_CALL
+  OUTBOUND_CALL
+  WHATSAPP
+  OFFICE_VISIT
+  FIELD_VISIT
+}
+
+enum Currency {
+  TRY
+  USD
+  EUR
+}
+
+enum TaskStatus {
+  OPEN
+  DONE
+  CANCELLED
+}
+
+model Tenant {
+  id        String     @id @default(cuid())
+  name      String
+  createdAt DateTime   @default(now())
+  users     User[]
+  customers Customer[]
+}
+
+model User {
+  id        String   @id @default(cuid())
+  tenantId  String
+  email     String
+  role      Role     @default(SALES)
+  createdAt DateTime @default(now())
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, email])
+}
+
+model Task {
+  id          String     @id @default(cuid())
+  tenantId    String
+  title       String
+  description String?
+  dueAt       DateTime?
+  status      TaskStatus @default(OPEN)
+  ownerEmail  String
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([tenantId, status, dueAt])
+  @@index([tenantId, ownerEmail, createdAt])
+}
+
+model Customer {
+  id             String         @id @default(cuid())
+  tenantId       String
+  code           String
+  type           CustomerType   @default(PERSON)
+  name           String
+  contactPerson  String?
+  phone          String
+  alternatePhone String?
+  email          String?
+  city           String?
+  district       String?
+  source         LeadSource     @default(PHONE)
+  productGroup   String?
+  needSummary    String?
+  salesStatus    SalesStatus    @default(TAKIP_EDILI)
+  negativeReason String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  tenant         Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  actions        CallAction[]
+  conversations  Conversation[]
+  offers         Offer[]
+  audits         AuditLog[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, salesStatus, createdAt])
+  @@index([tenantId, name])
+  @@index([tenantId, phone])
+}
+
+model CallAction {
+  id          String        @id @default(cuid())
+  tenantId    String
+  customerId  String
+  scheduledAt DateTime
+  note        String?
+  status      ActionStatus  @default(OPEN)
+  result      ActionResult?
+  resultNote  String?
+  completedAt DateTime?
+  createdAt   DateTime      @default(now())
+  customer    Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status, scheduledAt])
+  @@index([customerId, status, scheduledAt])
+}
+
+model Conversation {
+  id         String   @id @default(cuid())
+  tenantId   String
+  customerId String
+  channel    Channel
+  occurredAt DateTime @default(now())
+  outcome    String
+  note       String?
+  createdAt  DateTime @default(now())
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, customerId, occurredAt])
+}
+
+model Offer {
+  id                 String            @id @default(cuid())
+  tenantId           String
+  customerId         String
+  number             String
+  offerDate          DateTime          @default(now())
+  validUntil         DateTime
+  subject            String
+  notes              String?
+  currency           Currency          @default(TRY)
+  vatIncluded        Boolean           @default(false)
+  shippingIncluded   Boolean           @default(false)
+  installationBy     String            @default("COMPANY")
+  foundationExcluded Boolean           @default(false)
+  status             String            @default("Hazırlanıyor")
+  createdAt          DateTime          @default(now())
+  customer           Customer          @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  items              OfferItem[]
+  attachments        OfferAttachment[]
+
+  @@unique([tenantId, number])
+  @@index([tenantId, customerId, offerDate])
+}
+
+model OfferItem {
+  id          String  @id @default(cuid())
+  offerId     String
+  name        String
+  description String?
+  quantity    Float
+  unit        String
+  unitPrice   Float
+  total       Float
+  offer       Offer   @relation(fields: [offerId], references: [id], onDelete: Cascade)
+}
+
+model OfferAttachment {
+  id         String   @id @default(cuid())
+  offerId    String
+  fileName   String
+  storageKey String   @unique
+  mimeType   String
+  size       Int
+  createdAt  DateTime @default(now())
+  offer      Offer    @relation(fields: [offerId], references: [id], onDelete: Cascade)
+
+  @@index([offerId, createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  tenantId   String
+  customerId String
+  actorEmail String
+  event      String
+  details    String?
+  createdAt  DateTime @default(now())
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, customerId, createdAt])
+}
